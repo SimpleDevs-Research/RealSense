@@ -1,0 +1,16 @@
+[
+    {
+        "type":"stream.color",
+        "format":"format.rgb8",
+        "width":1280,
+        "height":720,
+        "fps":30
+    },
+    {
+        "type":"stream.depth",
+        "format":"format.z16",
+        "width":848,
+        "height":480,
+        "fps":30
+    }
+]

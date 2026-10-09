@@ -2,3 +2,7 @@
 **/*_ignore
 **/*.bag
 **/*.mp4
+osx-3.8/*
+mac_env3/*
+**/__pycache__/*
+test-venv/*
