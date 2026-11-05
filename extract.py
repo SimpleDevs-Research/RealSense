@@ -20,7 +20,46 @@ def save_png(path, array):
         raise IOError('Could not write {}'.format(path))
 
 
-def write_video(records, output, fps, codec='mp4v'):
+def even_size(value):
+    """Round a positive dimension up to the nearest even pixel count."""
+    return max(2, int(math.ceil(value / 2.0)) * 2)
+
+
+def video_geometry(source_width, source_height, width=None, height=None, aspect_ratio=None):
+    """Resolve MP4 canvas size and whether to letterbox rather than stretch."""
+    if aspect_ratio is None:
+        preserve = width is None or height is None
+    else:
+        preserve = aspect_ratio
+    if not preserve and (width is None or height is None):
+        raise ValueError('Both --width and --height are required when --aspect-ratio false')
+    if width is None and height is None:
+        return even_size(source_width), even_size(source_height), preserve
+    if width is None:
+        width = height * source_width / source_height
+    elif height is None:
+        height = width * source_height / source_width
+    return even_size(width), even_size(height), preserve
+
+
+def resize_for_video(image, output_width, output_height, preserve):
+    h, w = image.shape[:2]
+    if not preserve:
+        interpolation = cv2.INTER_AREA if output_width < w or output_height < h else cv2.INTER_LINEAR
+        return cv2.resize(image, (output_width, output_height), interpolation=interpolation)
+    scale = min(output_width / w, output_height / h)
+    target_w = max(1, min(output_width, int(round(w * scale))))
+    target_h = max(1, min(output_height, int(round(h * scale))))
+    interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR
+    resized = cv2.resize(image, (target_w, target_h), interpolation=interpolation)
+    canvas = np.zeros((output_height, output_width, 3), dtype=np.uint8)
+    x = (output_width - target_w) // 2
+    y = (output_height - target_h) // 2
+    canvas[y:y + target_h, x:x + target_w] = resized
+    return canvas
+
+
+def write_video(records, output, fps, codec='mp4v', width=None, height=None, aspect_ratio=None):
     """Hold the most recently captured frame on a CFR timeline (timestamps in ms)."""
     if not records:
         return
@@ -39,8 +78,10 @@ def write_video(records, output, fps, codec='mp4v'):
     first = cv2.imread(records[0]['path'], cv2.IMREAD_COLOR)
     if first is None:
         raise IOError('Cannot read {}'.format(records[0]['path']))
-    height, width = first.shape[:2]
-    writer = cv2.VideoWriter(str(output), cv2.VideoWriter_fourcc(*codec), fps, (width, height))
+    source_height, source_width = first.shape[:2]
+    output_width, output_height, preserve = video_geometry(
+        source_width, source_height, width, height, aspect_ratio)
+    writer = cv2.VideoWriter(str(output), cv2.VideoWriter_fourcc(*codec), fps, (output_width, output_height))
     if not writer.isOpened():
         raise IOError('Cannot open video writer: {}'.format(output))
     current_index = -1
@@ -51,15 +92,16 @@ def write_video(records, output, fps, codec='mp4v'):
             while current_index + 1 < len(records) and times[current_index + 1] <= target_ms + 1e-6:
                 current_index += 1
                 current_image = cv2.imread(records[current_index]['path'], cv2.IMREAD_COLOR)
-                if current_image is None or current_image.shape[:2] != (height, width):
+                if current_image is None or current_image.shape[:2] != (source_height, source_width):
                     raise IOError('Missing or inconsistent frame {}'.format(records[current_index]['path']))
-            writer.write(current_image)
+            writer.write(resize_for_video(current_image, output_width, output_height, preserve))
     finally:
         writer.release()
     print('Wrote {}: {} frames, {:.3f} s'.format(output, count, count / fps))
 
 
-def extract(bag_path, output_dir, fps=None, timeout_ms=10000, max_timeouts=3, streams="both"):
+def extract(bag_path, output_dir, fps=None, timeout_ms=10000, max_timeouts=3, streams="both",
+            width=None, height=None, aspect_ratio=None):
     bag_path = Path(bag_path).expanduser().resolve()
     if not bag_path.is_file():
         raise FileNotFoundError(str(bag_path))
@@ -161,7 +203,8 @@ def extract(bag_path, output_dir, fps=None, timeout_ms=10000, max_timeouts=3, st
         if kind in records and records[kind]:
             source_type = rs.stream.color if kind == 'color' else rs.stream.depth
             video_fps = fps or stream_fps.get(str(source_type)) or 30
-            write_video(records[kind], output_dir / (kind + '.mp4'), video_fps)
+            write_video(records[kind], output_dir / (kind + '.mp4'), video_fps,
+                        width=width, height=height, aspect_ratio=aspect_ratio)
     print('Extraction complete: {}'.format(output_dir))
 
 
@@ -173,10 +216,22 @@ if __name__ == '__main__':
     parser.add_argument('--fps', type=float, help='Override output CFR frame rate')
     parser.add_argument('--streams', choices=['color', 'depth', 'both'], default='both',
                         help='Streams to extract (default: both available streams)')
+    parser.add_argument('--width', type=int, help='MP4 output width (optional)')
+    parser.add_argument('--height', type=int, help='MP4 output height (optional)')
+    parser.add_argument('--aspect-ratio', choices=['true', 'false'],
+                        help='Preserve original proportions (true: letterbox when both dimensions specified)')
     parser.add_argument('--timeout-ms', type=int, default=10000)
     parser.add_argument('--max-timeouts', type=int, default=3)
     args = parser.parse_args()
     if args.fps is not None and args.fps <= 0:
         parser.error('--fps must be positive')
+    if args.width is not None and args.width <= 0:
+        parser.error('--width must be positive')
+    if args.height is not None and args.height <= 0:
+        parser.error('--height must be positive')
+    if args.aspect_ratio == 'false' and (args.width is None or args.height is None):
+        parser.error('--aspect-ratio false requires both --width and --height')
     extract(args.input_bag, args.output or str(Path(args.input_bag).with_suffix('')) + '_extracted',
-            fps=args.fps, timeout_ms=args.timeout_ms, max_timeouts=args.max_timeouts, streams=args.streams)
+            fps=args.fps, timeout_ms=args.timeout_ms, max_timeouts=args.max_timeouts, streams=args.streams,
+            width=args.width, height=args.height,
+            aspect_ratio=None if args.aspect_ratio is None else args.aspect_ratio == 'true')

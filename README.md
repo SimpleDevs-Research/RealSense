@@ -149,39 +149,43 @@ python src/preview_bag.py <PATH/TO/.bag> <PATH/TO/.json> -rp
 <details>
 <summary><strong>Related Scripts:</strong></summary>
 
-- **`src/bag_metadata.py`**
-- **`src/generate_videos.py`**
+- **`extract.py`**
 </details>
 
 <details>
 <summary><strong>How to Use:</strong></summary>
 
-You must first run `bag_metadata.py` to output the stream metadata as a JSON file
-
-```bash
-python src/bag_metadata.py <PATH/TO/.bag> -o
-```
-
-Then, you can run `generate_videos.py` to preview the bag data itself
+Run `extract.py` with the following properties:
 
 ```bash
 # Template Command
-python src/generate_videos_bag.py <PATH/TO/.bag> <PATH/TO/.json> -s <DEPTH> <COLOR> -od <WIDTH> <HEIGHT>
-
-# Example Command:
-python src/generate_videos.py samples_ignore/capstone/20251116_155458.bag samples_ignore/capstone/20251116_155458.json -od 640 480
+python extract.py <PATH/TO/.bag>
 ```
 
-- `<PATH/TO/.bag>`: A local path to the `.bag` data you want to read.
-- `<PATH/TO/.json>`: A local path to the `json` data that contains meta info about your `.bag` file
-- `-s`: Which data streams should we output? Expects two separate outputs (e.g. `... -s depth width ...`). You can isolate the streams to just `depth` or `color` if you want.
-- `-od`: The output dimensions of each video generated. Expects two separate integer values: `width` (in pixels), and `height` (in pixels). These are applied to both depth and color videos, if both are requested.
+Additional flags are:
+
+- `--output OUTPUT`: Output directory (default: BAG stem + _extracted)
+- `--fps FPS`: Override output CFR frame rate
+- `--streams {color,depth,both}`: Streams to extract (default: both available streams)
+- `--width WIDTH`: MP4 output width (optional)
+- `--height HEIGHT`: MP4 output height (optional)
+- `--aspect-ratio {true,false}`: Preserve original proportions (true: letterbox when both dimensions specified)
+- `--timeout-ms TIMEOUT_MS`
+- `--max-timeouts MAX_TIMEOUTS`
+
 </details>
 
 <details>
 <summary><strong>Expected Output:</strong></summary>
 
-- While the script is running, you will see temporary directories created. These temp directories store frames independently as images. There are complicated reasons for this. These temp directories can be memory intensive!
-- When each video is generated, the temp directories will be deleted automatically.
-- The videos generated will be saved in the same directory and filename as the original `.bag` file.
+A folder will be generated with the following contents:
+
+- `color/`: Contains all frames used for generating the color video.
+- `color_timestamps.csv`: record of timestamps and their corresponding frames.
+- `color.mp4`: the outputted color video.
+- `depth_colorized/`: Contains all frames used for generating the depth video.
+- `depth_colorized_timestamps.csv`: record of timestmaps and their corresponding frames in the depth video.
+- `depth_colorized.mp4`: the outputted depth video.
+- `depth_raw/`: Same as `depth_colorized`, except with the frames not correspoding to colors.
+-`depth_raw_timestamps.csv`: Same as `depth_colorized_timestamps.csv`, except for the raw depth frames.
 </details>
