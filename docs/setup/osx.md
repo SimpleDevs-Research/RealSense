@@ -30,6 +30,13 @@ pyenv versions      # Confirm
 pyenv shell 3.8.16
 python3 --version
 ```
+
+If your Terminal or CLI shell refuses to switch over to the installed version, then you can run this command:
+
+```bash
+eval "$(pyenv init -)"
+```
+
 </details>
 
 
