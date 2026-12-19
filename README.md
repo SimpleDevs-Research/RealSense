@@ -144,7 +144,7 @@ python src/preview_bag.py <PATH/TO/.bag> <PATH/TO/.json> -rp
 
 ---
 
-### Generating Videos
+### Extracting RealSense recordings
 
 <details>
 <summary><strong>Related Scripts:</strong></summary>
@@ -165,8 +165,9 @@ python extract.py <PATH/TO/.bag>
 Additional flags are:
 
 - `--output OUTPUT`: Output directory (default: BAG stem + _extracted)
-- `--fps FPS`: Override output CFR frame rate
-- `--streams {color,depth,both}`: Streams to extract (default: both available streams)
+- `--fps FPS`: Set the nominal encoder frame rate (recorded timestamps determine playback timing)
+- `--streams {all,color,depth,both,infrared,confidence,accel,gyro,motion}`: Streams to extract (default: all recorded streams)
+- `--no-videos`: Extract raw data only, skipping derived videos and colorized depth images.
 - `--width WIDTH`: MP4 output width (optional)
 - `--height HEIGHT`: MP4 output height (optional)
 - `--aspect-ratio {true,false}`: Preserve original proportions (true: letterbox when both dimensions specified)
@@ -178,14 +179,13 @@ Additional flags are:
 <details>
 <summary><strong>Expected Output:</strong></summary>
 
-A folder will be generated with the following contents:
+A new or empty output directory is required. Available streams are detected from the recording, for both LiDAR and RGB+D cameras.
 
-- `color/`: Contains all frames used for generating the color video.
-- `color_timestamps.csv`: record of timestamps and their corresponding frames.
-- `color.mp4`: the outputted color video.
-- `depth_colorized/`: Contains all frames used for generating the depth video.
-- `depth_colorized_timestamps.csv`: record of timestmaps and their corresponding frames in the depth video.
-- `depth_colorized.mp4`: the outputted depth video.
-- `depth_raw/`: Same as `depth_colorized`, except with the frames not correspoding to colors.
--`depth_raw_timestamps.csv`: Same as `depth_colorized_timestamps.csv`, except for the raw depth frames.
+- `color/`, `depth_raw/`, `infrared/`, `confidence/`: Native recorded images, with indexed names for additional streams (e.g. `infrared_1/`, `infrared_2/`). Depth PNGs retain 16-bit depth values. Packed formats are preserved as NumPy arrays and MJPEG frames as JPEG files.
+- `*_timestamps.csv`: Original SDK frame numbers, timestamps in milliseconds, timestamp domains and image paths for each image stream.
+- `accelerometer.csv`, `gyroscope.csv`: Original frame numbers, timestamps, timestamp domains and XYZ samples in m/sÂ² and rad/s respectively, when recorded.
+- `manifest.json`: Stream profiles, intrinsics, depth scale, extracted frame counts and verification against the bag index when available.
+- `derived/`: Optional color MP4, colorized depth PNGs, timestamp CSV and depth MP4. MP4s use variable frame rates via PyAV, preserving one frame per recorded image and original relative timestamps at microsecond resolution. Encoded timestamps are checked against the source. If timestamps collide or go backward, video generation reports an error and the raw images and timestamps remain available. The manifest records the original start timestamp, clock domain and estimated display duration of the last frame. Raw streams are saved independently at their recorded sample rates.
 </details>
+
+Use the maintained root `extract.py` for research exports. Historical scripts in `src/deprecated`, `src/debug` and `OldScripts` may repeat frames or use synchronized playback and are archival utilities.
